@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Outlook Calendar Archive</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1d212b; --line:#2a2f3a;
+    --linefaint:#20242e;
+    --text:#e7e9ee; --muted:#9aa3b2; --accent:#6aa6ff; --today:#243049;
+    --shadow:0 8px 30px rgba(0,0,0,.45);
+    --hourpx:96px; --half:48px;
+  }
+  body.light{
+    --bg:#f4f6f9; --panel:#ffffff; --panel2:#eef1f6; --line:#dce1e9;
+    --linefaint:#eceff4;
+    --text:#1b1f27; --muted:#697586; --accent:#2f6fdb; --today:#e7f0ff;
+    --shadow:0 8px 30px rgba(20,30,50,.16);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100vh;overflow:hidden}
+
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--panel);
+    border-bottom:1px solid var(--line);flex:0 0 auto;flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px}
+  header h1 .dot{color:var(--accent)}
+  .nav{display:flex;align-items:center;gap:6px}
+  button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
+    padding:6px 12px;border-radius:8px;cursor:pointer}
+  button:hover{border-color:#3a4150;background:#222633}
+  button.active{background:var(--accent);color:#0b1220;border-color:var(--accent);font-weight:600}
+  .icon{padding:6px 10px}
+  .title{font-size:16px;font-weight:600;min-width:210px;text-align:center}
+  .spacer{flex:1}
+  .views{display:flex;gap:4px;background:var(--panel2);padding:3px;border-radius:10px;border:1px solid var(--line)}
+  .views button{border:none;background:transparent;padding:6px 12px}
+  .views button.active{background:var(--accent)}
+  #search{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;
+    color:var(--text);width:200px}
+  #search::placeholder{color:var(--muted)}
+
+  .layout{display:flex;flex:1;min-height:0}
+  aside{width:240px;flex:0 0 auto;background:var(--panel);border-right:1px solid var(--line);
+    overflow:auto;padding:14px}
+  aside h2{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:4px 0 10px}
+  .cal{display:flex;align-items:center;gap:9px;padding:6px 6px;border-radius:8px;cursor:pointer;user-select:none}
+  .cal:hover{background:var(--panel2)}
+  .cal .sw{width:13px;height:13px;border-radius:4px;flex:0 0 auto;border:1px solid rgba(255,255,255,.2)}
+  .cal .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cal .ct{color:var(--muted);font-size:11px}
+  .cal.off{opacity:.4}
+  .cal.off .sw{background:transparent!important}
+  .mini{margin-top:8px;color:var(--muted);font-size:12px}
+  .toggle-row{display:flex;gap:6px;margin-bottom:10px}
+  .toggle-row button{flex:1;padding:5px;font-size:12px}
+
+  main{flex:1;min-width:0;overflow:auto;position:relative}
+
+  /* Month grid */
+  .month{display:flex;flex-direction:column;height:100%}
+  .dow{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--line);flex:0 0 auto}
+  .dow div{padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);text-align:center}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;flex:1;min-height:0}
+  .cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px;overflow:hidden;
+    display:flex;flex-direction:column;min-height:0}
+  .cell.oth{background:color-mix(in srgb, var(--muted) 7%, transparent)}
+  .cell.today{background:var(--today)}
+  .cell .dn{font-size:12px;color:var(--muted);margin-bottom:2px;display:flex;justify-content:space-between}
+  .cell.today .dn .num{background:var(--accent);color:#0b1220;border-radius:50%;width:20px;height:20px;
+    display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+  .evlist{overflow:hidden;display:flex;flex-direction:column;gap:2px}
+  .ev{font-size:11px;padding:2px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    cursor:pointer;border-left:3px solid var(--c)}
+  .ev:hover{filter:brightness(1.25)}
+  .ev .t{opacity:.85;margin-right:4px;font-variant-numeric:tabular-nums}
+  .more{font-size:11px;color:var(--muted);cursor:pointer;padding:1px 6px}
+  .more:hover{color:var(--text)}
+
+  /* Week / day grid */
+  .week{display:flex;flex-direction:column;height:100%}
+  .wkhead{display:grid;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .wkhead .corner{}
+  .wkhead .wd{padding:8px 6px;text-align:center;border-left:1px solid var(--line)}
+  .wkhead .wd .d{font-size:20px;font-weight:600}
+  .wkhead .wd .l{font-size:11px;color:var(--muted);text-transform:uppercase}
+  .wkhead .wd.today .d{color:var(--accent)}
+  .wkscroll{overflow:auto;flex:1;min-height:0}
+  .wkbody{display:grid;position:relative}
+  .hours{display:flex;flex-direction:column}
+  .hr{height:var(--hourpx);position:relative}
+  .hr span{position:absolute;top:-7px;right:6px;font-size:10px;color:var(--muted)}
+  /* Hour lines (solid) layered over half-hour lines (faint), spanning every day column. */
+  .col{border-left:1px solid var(--line);position:relative;
+    background-image:
+      repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hourpx) - 1px), var(--line) calc(var(--hourpx) - 1px), var(--line) var(--hourpx)),
+      repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--half) - 1px), var(--linefaint) calc(var(--half) - 1px), var(--linefaint) var(--half));}
+  .wev{position:absolute;left:2px;right:2px;border-radius:5px;padding:3px 6px;font-size:11px;line-height:1.25;
+    overflow:hidden;border-left:3px solid var(--c);cursor:pointer;color:#fff;word-break:break-word;}
+  .wev:hover{filter:brightness(1.12);z-index:10;box-shadow:var(--shadow)}
+  .wev .t{font-size:10px;opacity:.95;font-weight:600}
+  .allday-row{display:grid;border-bottom:1px solid var(--line)}
+  .allday-row .lbl{font-size:10px;color:var(--muted);padding:4px;text-align:right}
+  .allday-row .adcell{border-left:1px solid var(--line);padding:2px;display:flex;flex-direction:column;gap:2px}
+
+  /* Agenda */
+  .agenda{padding:16px 20px;max-width:760px;margin:0 auto}
+  .agday{margin-bottom:18px}
+  .agday .h{position:sticky;top:0;background:var(--bg);padding:6px 0;font-weight:600;color:var(--accent);
+    border-bottom:1px solid var(--line);margin-bottom:8px;z-index:1}
+  .agitem{display:flex;gap:12px;padding:8px 10px;border-radius:8px;cursor:pointer}
+  .agitem:hover{background:var(--panel)}
+  .agitem .bar{width:4px;border-radius:3px;background:var(--c);flex:0 0 auto}
+  .agitem .when{width:120px;flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums}
+  .agitem .what{flex:1}
+  .agitem .what .ttl{font-weight:500}
+  .agitem .what .meta{color:var(--muted);font-size:12px;margin-top:1px}
+  .empty{color:var(--muted);text-align:center;padding:60px}
+
+  /* Detail modal */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50}
+  .overlay.show{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+    width:min(560px,92vw);max-height:86vh;overflow:auto}
+  .modal .top{padding:18px 20px;border-bottom:1px solid var(--line);border-left:6px solid var(--c)}
+  .modal .top h3{margin:0 0 6px;font-size:18px}
+  .modal .top .sub{color:var(--muted);font-size:13px}
+  .modal .body{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+  .row{display:flex;gap:10px;font-size:13px}
+  .row .k{width:90px;flex:0 0 auto;color:var(--muted)}
+  .row .v{flex:1;word-break:break-word}
+  .row .v a{color:var(--accent)}
+  .pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:20px;
+    padding:2px 10px;font-size:11px;margin:0 4px 4px 0}
+  .modal .close{float:right;cursor:pointer;color:var(--muted);font-size:20px;line-height:1}
+  .desc{white-space:pre-wrap;font-size:13px;color:var(--text);background:var(--panel2);padding:10px;border-radius:8px;
+    max-height:240px;overflow:auto}
+
+  .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);
+    flex-direction:column;gap:10px}
+  .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;
+    animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot">●</span> Outlook Calendar Archive</h1>
+  <div class="nav">
+    <button class="icon" id="prev">‹</button>
+    <button id="today">Today</button>
+    <button class="icon" id="next">›</button>
+  </div>
+  <div class="title" id="title">—</div>
+  <input type="date" id="jump" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 8px">
+  <div class="spacer"></div>
+  <input id="search" placeholder="Search events…">
+  <div class="views">
+    <button data-view="month">Month</button>
+    <button data-view="week" class="active">Week</button>
+    <button data-view="agenda">Agenda</button>
+  </div>
+  <button class="icon" id="theme" title="Toggle light / dark mode">🌙</button>
+</header>
+
+<div class="layout">
+  <aside>
+    <h2>Calendars</h2>
+    <div class="toggle-row">
+      <button id="allOn">All</button>
+      <button id="allOff">None</button>
+    </div>
+    <div id="cals"></div>
+    <div class="mini" id="stats"></div>
+  </aside>
+  <main id="main">
+    <div class="loading"><div class="spin"></div><div>Loading events…</div></div>
+  </main>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+const PALETTE = ["#6aa6ff","#ff8b5e","#5ed4a0","#c98bff","#ffd166","#ff7aa2","#4dd0e1","#a3d977","#f06292","#9fa8da","#80cbc4","#ffab91"];
+const HPX = 96;  // pixels per hour in week view (keep in sync with --hourpx)
+const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const MON = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+let EVENTS=[], CALS={}, COLOR={}, ENABLED={}, VIEW="week", CUR=new Date(), QUERY="";
+let byDay=new Map();        // 'YYYY-MM-DD' -> [event idx]
+let SELECTED=null;
+
+// Parse naive local datetime "YYYY-MM-DDTHH:MM:SS" -> Date in local time
+function pd(s){
+  if(!s) return null;
+  const m=s.match(/(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?/);
+  if(!m) return null;
+  return new Date(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0));
+}
+const dk = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fmtT = d => d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const sameDay=(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+
+async function load(){
+  const r=await fetch('events.json');
+  const data=await r.json();
+  CALS=data.calendars;
+  EVENTS=data.events.map((e,i)=>{
+    e.sd=pd(e.start); e.ed=pd(e.end)||e.sd; e.id=i; return e;
+  }).filter(e=>e.sd);
+  // Default ON: the user's own calendars (main, personal, holidays). Shared/colleague calendars start OFF.
+  const isMine=c=>c==='Calendar'||c==='Cameron Farrier-McGoldrick'||/holiday/i.test(c);
+  Object.keys(CALS).sort().forEach((c,i)=>{COLOR[c]=PALETTE[i%PALETTE.length];ENABLED[c]=isMine(c);});
+  // Swap: user's main "Calendar" gets blue, "Amjad Khan" gets orange.
+  if(COLOR['Calendar']&&COLOR['Amjad Khan']){
+    const t=COLOR['Calendar'];COLOR['Calendar']=COLOR['Amjad Khan'];COLOR['Amjad Khan']=t;
+  }
+  indexDays();
+  buildCalList();
+  render();
+}
+
+function indexDays(){
+  byDay.clear();
+  for(const e of EVENTS){
+    let start=new Date(e.sd.getFullYear(),e.sd.getMonth(),e.sd.getDate());
+    let endD=new Date(e.ed.getFullYear(),e.ed.getMonth(),e.ed.getDate());
+    // exclusive midnight end for multi-day events -> back off one day
+    if(endD>start && e.ed.getHours()===0 && e.ed.getMinutes()===0) endD=addDays(endD,-1);
+    let span=Math.min(Math.round((endD-start)/86400000),365);
+    for(let i=0;i<=span;i++){
+      const key=dk(addDays(start,i));
+      if(!byDay.has(key)) byDay.set(key,[]);
+      byDay.get(key).push(e.id);
+    }
+  }
+}
+
+function visible(e){
+  if(!ENABLED[e.calendar]) return false;
+  if(QUERY){
+    const q=QUERY.toLowerCase();
+    return (e.title&&e.title.toLowerCase().includes(q))
+      || (e.location&&e.location.toLowerCase().includes(q))
+      || (e.organizer&&e.organizer.toLowerCase().includes(q))
+      || (e.attendees&&e.attendees.join(' ').toLowerCase().includes(q));
+  }
+  return true;
+}
+function dayEvents(key){
+  const ids=byDay.get(key)||[];
+  return ids.map(i=>EVENTS[i]).filter(visible)
+    .sort((a,b)=>(a.allDay?0:1)-(b.allDay?0:1)||a.sd-b.sd);
+}
+
+/* ---------- Sidebar ---------- */
+function buildCalList(){
+  const box=document.getElementById('cals');
+  box.innerHTML='';
+  Object.keys(CALS).sort((a,b)=>CALS[b]-CALS[a]).forEach(c=>{
+    const d=document.createElement('div');
+    d.className='cal'+(ENABLED[c]?'':' off');
+    d.innerHTML=`<span class="sw" style="background:${COLOR[c]}"></span>
+      <span class="nm">${esc(c)}</span><span class="ct">${CALS[c]}</span>`;
+    d.onclick=()=>{ENABLED[c]=!ENABLED[c];d.classList.toggle('off');render();updateStats();};
+    box.appendChild(d);
+  });
+  updateStats();
+}
+function updateStats(){
+  const tot=Object.keys(CALS).reduce((s,c)=>s+(ENABLED[c]?CALS[c]:0),0);
+  const yrs=EVENTS.length?`${EVENTS[0].sd.getFullYear()}–${EVENTS[EVENTS.length-1].sd.getFullYear()}`:'';
+  document.getElementById('stats').innerHTML=`<b>${tot.toLocaleString()}</b> events shown<br>${EVENTS.length.toLocaleString()} total · ${yrs}`;
+}
+document.getElementById('allOn').onclick=()=>{Object.keys(CALS).forEach(c=>ENABLED[c]=true);buildCalList();render();};
+document.getElementById('allOff').onclick=()=>{Object.keys(CALS).forEach(c=>ENABLED[c]=false);buildCalList();render();};
+
+/* ---------- Rendering ---------- */
+function render(){
+  const m=document.getElementById('main');
+  if(VIEW==='month'){m.innerHTML='';m.appendChild(renderMonth());}
+  else if(VIEW==='week'){m.innerHTML='';m.appendChild(renderWeek());}
+  else {m.innerHTML='';m.appendChild(renderAgenda());}
+  setTitle();
+}
+function setTitle(){
+  const t=document.getElementById('title');
+  if(VIEW==='month') t.textContent=`${MON[CUR.getMonth()]} ${CUR.getFullYear()}`;
+  else if(VIEW==='week'){
+    const s=startOfWeek(CUR), e=addDays(s,6);
+    t.textContent=`${MON[s.getMonth()].slice(0,3)} ${s.getDate()} – ${MON[e.getMonth()].slice(0,3)} ${e.getDate()}, ${e.getFullYear()}`;
+  } else t.textContent=`${MON[CUR.getMonth()]} ${CUR.getFullYear()}`;
+}
+function startOfWeek(d){return addDays(d,-d.getDay());}
+
+function renderMonth(){
+  const wrap=document.createElement('div');wrap.className='month';
+  const dow=document.createElement('div');dow.className='dow';
+  DOW.forEach(d=>{const x=document.createElement('div');x.textContent=d;dow.appendChild(x);});
+  wrap.appendChild(dow);
+  const grid=document.createElement('div');grid.className='grid';
+  const first=new Date(CUR.getFullYear(),CUR.getMonth(),1);
+  const start=startOfWeek(first);
+  const today=new Date();
+  for(let i=0;i<42;i++){
+    const day=addDays(start,i);
+    const cell=document.createElement('div');
+    cell.className='cell'+(day.getMonth()!==CUR.getMonth()?' oth':'')+(sameDay(day,today)?' today':'');
+    const dn=document.createElement('div');dn.className='dn';
+    dn.innerHTML=`<span class="num">${day.getDate()}</span>`;
+    cell.appendChild(dn);
+    const list=document.createElement('div');list.className='evlist';
+    const evs=dayEvents(dk(day));
+    const cap=4;
+    evs.slice(0,cap).forEach(e=>list.appendChild(monthEv(e,day)));
+    if(evs.length>cap){
+      const more=document.createElement('div');more.className='more';
+      more.textContent=`+${evs.length-cap} more`;
+      more.onclick=()=>{CUR=new Date(day);VIEW='agenda';setActiveView();render();};
+      list.appendChild(more);
+    }
+    cell.appendChild(list);
+    cell.ondblclick=()=>{CUR=new Date(day);VIEW='week';setActiveView();render();};
+    grid.appendChild(cell);
+  }
+  wrap.appendChild(grid);
+  return wrap;
+}
+function monthEv(e,day){
+  const d=document.createElement('div');d.className='ev';
+  d.style.setProperty('--c',COLOR[e.calendar]);
+  d.style.background=hexA(COLOR[e.calendar],.16);
+  const t=(!e.allDay&&sameDay(e.sd,day))?`<span class="t">${fmtT(e.sd)}</span>`:'';
+  d.innerHTML=`${t}${esc(e.title)}`;
+  d.onclick=ev=>{ev.stopPropagation();openDetail(e);};
+  return d;
+}
+
+function renderWeek(){
+  const wrap=document.createElement('div');wrap.className='week';
+  const s=startOfWeek(CUR);const today=new Date();
+  const days=[...Array(7)].map((_,i)=>addDays(s,i));
+  const cols=`80px repeat(7,1fr)`;
+  // header
+  const head=document.createElement('div');head.className='wkhead';head.style.gridTemplateColumns=cols;
+  head.appendChild(document.createElement('div'));
+  days.forEach(d=>{
+    const c=document.createElement('div');c.className='wd'+(sameDay(d,today)?' today':'');
+    c.innerHTML=`<div class="l">${DOW[d.getDay()]}</div><div class="d">${d.getDate()}</div>`;
+    head.appendChild(c);
+  });
+  wrap.appendChild(head);
+  // all-day row
+  const adWrap=document.createElement('div');adWrap.className='allday-row';adWrap.style.gridTemplateColumns=cols;
+  const lbl=document.createElement('div');lbl.className='lbl';lbl.textContent='all-day';adWrap.appendChild(lbl);
+  days.forEach(d=>{
+    const c=document.createElement('div');c.className='adcell';
+    dayEvents(dk(d)).filter(e=>e.allDay).forEach(e=>c.appendChild(monthEv(e,d)));
+    adWrap.appendChild(c);
+  });
+  wrap.appendChild(adWrap);
+  // scroll body
+  const scroll=document.createElement('div');scroll.className='wkscroll';
+  const body=document.createElement('div');body.className='wkbody';body.style.gridTemplateColumns=cols;
+  const hours=document.createElement('div');hours.className='hours';
+  for(let h=0;h<24;h++){const hr=document.createElement('div');hr.className='hr';
+    hr.innerHTML=`<span>${h===0?'':((h%12)||12)+(h<12?'am':'pm')}</span>`;hours.appendChild(hr);}
+  body.appendChild(hours);
+  days.forEach(d=>{
+    const col=document.createElement('div');col.className='col';col.style.height=(HPX*24)+'px';
+    // Build geometry for timed events, then pack overlapping ones into side-by-side columns.
+    const items=dayEvents(dk(d)).filter(e=>!e.allDay&&sameDay(e.sd,d)).map(e=>{
+      const start=e.sd.getHours()+e.sd.getMinutes()/60;
+      let dur=Math.max((e.ed-e.sd)/3600000,.5); if(isNaN(dur)||dur<=0)dur=.5;
+      return {e,start,end:start+dur};
+    });
+    items.sort((a,b)=>a.start-b.start||a.end-b.end);
+    // Walk clusters of mutually-overlapping events; assign each a column index + cluster width.
+    for(let k=0;k<items.length;){
+      let clusterEnd=items[k].end, j=k+1; const cluster=[items[k]];
+      while(j<items.length && items[j].start < clusterEnd){
+        cluster.push(items[j]); clusterEnd=Math.max(clusterEnd,items[j].end); j++;
+      }
+      const colEnds=[];
+      for(const it of cluster){
+        let c=colEnds.findIndex(end=>end<=it.start+1e-6);
+        if(c<0){c=colEnds.length;colEnds.push(it.end);} else colEnds[c]=it.end;
+        it.col=c;
+      }
+      for(const it of cluster) it.ncol=colEnds.length;
+      k=j;
+    }
+    for(const {e,start,end,col:ci,ncol} of items){
+      const top=start*HPX, h=Math.min((end-start)*HPX,HPX*24-top);
+      const w=document.createElement('div');w.className='wev';
+      const wpc=100/ncol;
+      w.style.left=`calc(${ci*wpc}% + 2px)`;
+      w.style.width=`calc(${wpc}% - 4px)`;
+      w.style.right='auto';
+      w.style.top=top+'px';w.style.height=Math.max(h,18)+'px';
+      w.style.setProperty('--c',COLOR[e.calendar]);w.style.background=COLOR[e.calendar];
+      w.title=`${fmtT(e.sd)} – ${fmtT(e.ed)}  ${e.title}`;
+      w.innerHTML=`<div class="t">${fmtT(e.sd)}</div>${esc(e.title)}`;
+      w.onclick=()=>openDetail(e);
+      col.appendChild(w);
+    }
+    body.appendChild(col);
+  });
+  scroll.appendChild(body);wrap.appendChild(scroll);
+  setTimeout(()=>{scroll.scrollTop=7*HPX;},0);
+  return wrap;
+}
+
+function renderAgenda(){
+  const wrap=document.createElement('div');wrap.className='agenda';
+  // show events for the visible month (or search across all if querying)
+  let items=[];
+  if(QUERY){
+    items=EVENTS.filter(visible);
+  } else {
+    const ms=new Date(CUR.getFullYear(),CUR.getMonth(),1);
+    const me=new Date(CUR.getFullYear(),CUR.getMonth()+1,0);
+    const seen=new Set();
+    for(let d=new Date(ms);d<=me;d=addDays(d,1)){
+      for(const e of dayEvents(dk(d))){ if(!seen.has(e.id)){seen.add(e.id);items.push(e);} }
+    }
+  }
+  items.sort((a,b)=>a.sd-b.sd);
+  if(!items.length){const e=document.createElement('div');e.className='empty';
+    e.textContent=QUERY?`No events match “${QUERY}”.`:'No events this month.';wrap.appendChild(e);return wrap;}
+  let curKey=null,dayBox=null;
+  for(const e of items){
+    const key=dk(e.sd);
+    if(key!==curKey){
+      curKey=key;
+      dayBox=document.createElement('div');dayBox.className='agday';
+      const h=document.createElement('div');h.className='h';
+      h.textContent=e.sd.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric',year:'numeric'});
+      dayBox.appendChild(h);wrap.appendChild(dayBox);
+    }
+    const it=document.createElement('div');it.className='agitem';
+    it.style.setProperty('--c',COLOR[e.calendar]);
+    const when=e.allDay?'all-day':`${fmtT(e.sd)}${e.ed&&!sameDay(e.sd,e.ed)?'':' – '+fmtT(e.ed)}`;
+    it.innerHTML=`<div class="bar"></div><div class="when">${when}</div>
+      <div class="what"><div class="ttl">${esc(e.title)}</div>
+      <div class="meta">${esc(e.calendar)}${e.location?' · '+esc(e.location.split(';')[0].slice(0,50)):''}</div></div>`;
+    it.onclick=()=>openDetail(e);
+    dayBox.appendChild(it);
+  }
+  return wrap;
+}
+
+/* ---------- Detail modal ---------- */
+function openDetail(e){
+  const m=document.getElementById('modal');
+  m.style.setProperty('--c',COLOR[e.calendar]);
+  const when=e.allDay
+    ? e.sd.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · All day'
+    : `${e.sd.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric',year:'numeric'})}<br>${fmtT(e.sd)} – ${fmtT(e.ed)}`;
+  const rows=[];
+  if(e.location) rows.push(['Location', linkify(e.location)]);
+  if(e.organizer) rows.push(['Organizer', esc(e.organizer)]);
+  if(e.attendees&&e.attendees.length) rows.push(['Attendees',
+    e.attendees.slice(0,40).map(a=>`<span class="pill">${esc(a)}</span>`).join('')+(e.attendees.length>40?` +${e.attendees.length-40}`:'')]);
+  if(e.category) rows.push(['Category', esc(e.category)]);
+  rows.push(['Calendar', `<span class="pill" style="border-color:${COLOR[e.calendar]}">${esc(e.calendar)}</span>`]);
+  const flags=[]; if(e.recurring)flags.push('Recurring'); if(e.allDay)flags.push('All-day');
+  if(flags.length) rows.push(['',flags.map(f=>`<span class="pill">${f}</span>`).join('')]);
+  m.innerHTML=`<div class="top"><span class="close" onclick="closeDetail()">×</span>
+      <h3>${esc(e.title)}</h3><div class="sub">${when}</div></div>
+    <div class="body">
+      ${rows.map(r=>`<div class="row"><div class="k">${r[0]}</div><div class="v">${r[1]}</div></div>`).join('')}
+      ${e.desc?`<div class="desc">${esc(e.desc)}</div>`:''}
+    </div>`;
+  document.getElementById('overlay').classList.add('show');
+}
+function closeDetail(){document.getElementById('overlay').classList.remove('show');}
+document.getElementById('overlay').onclick=ev=>{if(ev.target.id==='overlay')closeDetail();};
+
+/* ---------- Helpers ---------- */
+function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function linkify(s){
+  const safe=esc(s);
+  return safe.replace(/(https?:\/\/[^\s;]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
+}
+function hexA(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;}
+
+/* ---------- Navigation ---------- */
+function step(dir){
+  if(VIEW==='week') CUR=addDays(CUR,7*dir);
+  else CUR=new Date(CUR.getFullYear(),CUR.getMonth()+dir,1);
+  render();
+}
+document.getElementById('prev').onclick=()=>step(-1);
+document.getElementById('next').onclick=()=>step(1);
+document.getElementById('today').onclick=()=>{CUR=new Date();render();};
+document.getElementById('jump').onchange=e=>{if(e.target.value){CUR=pd(e.target.value+'T12:00:00');render();}};
+function setActiveView(){document.querySelectorAll('.views button').forEach(b=>b.classList.toggle('active',b.dataset.view===VIEW));}
+document.querySelectorAll('.views button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.view;setActiveView();render();});
+let qTimer;
+document.getElementById('search').oninput=e=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{
+  QUERY=e.target.value.trim();
+  if(QUERY&&VIEW==='month'){VIEW='agenda';setActiveView();}
+  render();updateStats();
+},220);};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail();});
+
+// Light / dark theme, persisted across sessions.
+function applyTheme(t){
+  document.body.classList.toggle('light',t==='light');
+  document.getElementById('theme').textContent=(t==='light')?'☀️':'🌙';
+}
+let theme=localStorage.getItem('calTheme')||'light';
+applyTheme(theme);
+document.getElementById('theme').onclick=()=>{
+  theme=(theme==='light')?'dark':'light';
+  localStorage.setItem('calTheme',theme);
+  applyTheme(theme);
+};
+
+load().catch(err=>{document.getElementById('main').innerHTML=
+  `<div class="empty">Failed to load events.json.<br>Run the app via the local server (see README).<br><br><code>${esc(err.message)}</code></div>`;});
+</script>
+</body>
+</html>
