@@ -16,12 +16,6 @@ python3 serve.py
 
 A local server is required (the app fetches a 16 MB `events.json`, which browsers block over `file://`).
 
-## What's inside
-
-- **24,678 events** across **10 calendars**, spanning **2010–2027**.
-- Calendars: Mandev Virdee, Mohan Elango, Steven Hamilton, Deepa Krishnan, Amjad Khan,
-  Calendar (your main), Dan Downes, UK holidays, and your own calendar.
-
 ## Features
 
 - **Month / Week / Agenda** views (toggle top-right).
